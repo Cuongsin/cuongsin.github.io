@@ -1,5 +1,5 @@
 // Lưu sẵn app trên máy để mở được cả khi mạng yếu.
-const CACHE = 'quet-don-v2';
+const CACHE = 'quet-don-v3';
 const FILES = ['./', 'index.html', 'config.js', 'html5-qrcode.min.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
