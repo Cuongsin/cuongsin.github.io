@@ -4,20 +4,18 @@
  * Cách cài (xem chi tiết trong scan/HUONG-DAN.md):
  *   1. Mở Google Sheet → Tiện ích mở rộng → Apps Script.
  *   2. Xoá hết code mẫu, dán toàn bộ file này vào, bấm Lưu.
- *   3. Sửa MAT_KHAU bên dưới thành mật khẩu riêng của cửa hàng.
- *   4. Triển khai → Tùy chọn triển khai mới → Loại: Ứng dụng web
+ *   3. Triển khai → Tùy chọn triển khai mới → Loại: Ứng dụng web
  *        - Thực thi với tư cách: Tôi
  *        - Người có quyền truy cập: Bất kỳ ai
- *   5. Sao chép "URL ứng dụng web" (kết thúc bằng /exec) dán vào app.
+ *   4. Sao chép "URL ứng dụng web" (kết thúc bằng /exec).
+ *
+ * Quản lý nhân viên: tab "NhanVien" trong Sheet (tự tạo lần đầu).
+ *   Cột A: Tên   – Cột B: Mã PIN   – Cột C: Đang làm (TRUE/FALSE)
+ *   Thêm dòng = thêm nhân viên. Bỏ tick "Đang làm" = khoá tài khoản ngay.
  */
 
-// Mật khẩu chung cho cả nhóm. App phải nhập đúng mới ghi được vào Sheet.
-var MAT_KHAU = 'doi-mat-khau-nay';
-
-// Tên trang tính (tab) để lưu đơn. Tự tạo nếu chưa có.
-var TEN_TRANG = 'DonHang';
-
-// Tiêu đề các cột.
+var TEN_TRANG = 'DonHang';     // tab lưu đơn
+var TEN_NHAN_VIEN = 'NhanVien'; // tab danh sách nhân viên
 var TIEU_DE = ['Thời gian', 'Mã đơn (số)', 'Nội dung QR gốc', 'Nhân viên', 'Ghi chú', 'Trùng?'];
 
 function doPost(e) {
@@ -25,19 +23,28 @@ function doPost(e) {
   try {
     lock.waitLock(20000); // tránh 2 người quét cùng lúc ghi đè nhau
     var data = JSON.parse(e.postData.contents || '{}');
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (!ss) return traVe({ ok: false, error: 'Script phải được mở từ trong Google Sheet (Tiện ích mở rộng → Apps Script)' });
 
-    if (String(data.key || '') !== MAT_KHAU) {
-      return traVe({ ok: false, error: 'Sai mật khẩu' });
+    var dsNV = layNhanVien(ss);
+
+    // Danh sách tên để hiện ở màn hình đăng nhập (không gửi PIN)
+    if (data.action === 'staff') {
+      return traVe({ ok: true, staff: dsNV.filter(function (n) { return n.active; }).map(function (n) { return n.name; }) });
     }
 
-    var sheet = layTrang();
+    // Mọi thao tác khác đều phải đúng tên + PIN
+    var nv = timNhanVien(dsNV, data.name, data.pin);
+    if (!nv) return traVe({ ok: false, auth: true, error: 'Sai tên hoặc mã PIN' });
+    if (!nv.active) return traVe({ ok: false, auth: true, error: 'Tài khoản đã bị khoá' });
 
-    // Kiểm tra trước (không ghi) – app dùng khi bấm "Kiểm tra kết nối"
-    if (data.action === 'ping') {
-      return traVe({ ok: true, sheet: sheet.getParent().getName(), rows: Math.max(sheet.getLastRow() - 1, 0) });
+    var sheet = layTrangDon(ss);
+
+    if (data.action === 'login') {
+      return traVe({ ok: true, name: nv.name, sheet: ss.getName(), sheetUrl: ss.getUrl(), todayMine: demHomNay(sheet, nv.name) });
     }
 
-    var items = Array.isArray(data.items) ? data.items : [data];
+    var items = Array.isArray(data.items) ? data.items : [];
     var daCo = layMaDaCo(sheet);
     var ketQua = [];
     var rows = [];
@@ -46,23 +53,22 @@ function doPost(e) {
       var ma = String(it.code || '').trim();
       if (!ma) return;
       var trung = daCo.hasOwnProperty(ma);
-      var thoiGian = it.time ? new Date(it.time) : new Date();
       rows.push([
-        thoiGian,
+        it.time ? new Date(it.time) : new Date(),
         "'" + ma,                      // dấu ' giữ nguyên số 0 ở đầu và không bị đổi thành 1.2E+15
         String(it.raw || ''),
-        String(it.staff || ''),
+        nv.name,                       // tên lấy từ tài khoản đã đăng nhập, không tin máy gửi lên
         String(it.note || ''),
         trung ? 'TRÙNG (dòng ' + daCo[ma] + ')' : ''
       ]);
       ketQua.push({ id: it.id, code: ma, duplicate: trung, firstRow: trung ? daCo[ma] : null });
-      daCo[ma] = sheet.getLastRow() + rows.length; // để phát hiện trùng trong cùng một lần gửi
+      daCo[ma] = sheet.getLastRow() + rows.length; // phát hiện trùng trong cùng một lần gửi
     });
 
     if (rows.length) {
       sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, TIEU_DE.length).setValues(rows);
     }
-    return traVe({ ok: true, saved: ketQua });
+    return traVe({ ok: true, saved: ketQua, todayMine: demHomNay(sheet, nv.name) });
   } catch (err) {
     return traVe({ ok: false, error: String(err) });
   } finally {
@@ -75,12 +81,38 @@ function doGet() {
   return traVe({ ok: true, message: 'Máy chủ Quét Đơn đang hoạt động.' });
 }
 
-function layTrang() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(TEN_TRANG);
-  if (!sheet) {
-    sheet = ss.insertSheet(TEN_TRANG);
+function layNhanVien(ss) {
+  var sh = ss.getSheetByName(TEN_NHAN_VIEN);
+  if (!sh) {
+    sh = ss.insertSheet(TEN_NHAN_VIEN);
+    sh.getRange('B:B').setNumberFormat('@'); // PIN dạng chữ để giữ số 0 ở đầu
+    sh.getRange(1, 1, 2, 3).setValues([['Tên', 'Mã PIN', 'Đang làm'], ['Chủ shop', '1234', true]]);
+    sh.getRange(1, 1, 1, 3).setFontWeight('bold').setBackground('#e8f0fe');
+    sh.getRange('C2:C200').insertCheckboxes();
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1, 160);
   }
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 3).getDisplayValues()
+    .filter(function (r) { return String(r[0]).trim(); })
+    .map(function (r) {
+      return { name: String(r[0]).trim(), pin: String(r[1]).trim(), active: String(r[2]).toUpperCase() !== 'FALSE' };
+    });
+}
+
+function timNhanVien(ds, name, pin) {
+  var n = String(name || '').trim().toLowerCase();
+  var p = String(pin || '').trim();
+  for (var i = 0; i < ds.length; i++) {
+    if (ds[i].name.toLowerCase() === n && ds[i].pin && ds[i].pin === p) return ds[i];
+  }
+  return null;
+}
+
+function layTrangDon(ss) {
+  var sheet = ss.getSheetByName(TEN_TRANG);
+  if (!sheet) sheet = ss.insertSheet(TEN_TRANG, 0);
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(TIEU_DE);
     sheet.getRange(1, 1, 1, TIEU_DE.length).setFontWeight('bold').setBackground('#e8f0fe');
@@ -105,6 +137,21 @@ function layMaDaCo(sheet) {
     if (ma && !map.hasOwnProperty(ma)) map[ma] = i + 2;
   }
   return map;
+}
+
+// Số đơn nhân viên này đã quét hôm nay (theo giờ của Sheet).
+function demHomNay(sheet, name) {
+  var last = sheet.getLastRow();
+  if (last < 2) return 0;
+  var tz = sheet.getParent().getSpreadsheetTimeZone();
+  var today = Utilities.formatDate(new Date(), tz, 'yyyyMMdd');
+  var start = Math.max(2, last - 3000); // chỉ xem 3000 dòng gần nhất cho nhanh
+  var v = sheet.getRange(start, 1, last - start + 1, 4).getValues();
+  var n = 0;
+  for (var i = 0; i < v.length; i++) {
+    if (v[i][3] === name && v[i][0] instanceof Date && Utilities.formatDate(v[i][0], tz, 'yyyyMMdd') === today) n++;
+  }
+  return n;
 }
 
 function traVe(obj) {
