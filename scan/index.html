@@ -31,9 +31,12 @@
   main { max-width: 560px; margin: 0 auto; padding: 12px 12px calc(env(safe-area-inset-bottom) + 40px); }
   .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px;
     box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-  #reader { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: #111; }
-  #reader video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  #reader .frame { position: absolute; inset: 4%; border: 3px solid rgba(255,255,255,.85); border-radius: 12px;
+  #reader { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 72vh; margin: 0 auto;
+    border-radius: 12px; overflow: hidden; background: #111; touch-action: manipulation; }
+  #scanCard { padding: 8px; scroll-margin-top: calc(env(safe-area-inset-top) + 64px); }
+  #reader video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    transform-origin: center; transition: transform .2s; }
+  #reader .frame { position: absolute; inset: 14%; border: 3px solid rgba(255,255,255,.9); border-radius: 16px;
     box-shadow: 0 0 0 999px rgba(0,0,0,.25); pointer-events: none; transition: border-color .15s, background .15s; }
   #reader.hit .frame { border-color: #22c55e; background: rgba(34,197,94,.35); }
   #reader.bad .frame { border-color: #f59e0b; background: rgba(245,158,11,.35); }
@@ -42,6 +45,13 @@
   #reader .torch { position: absolute; right: 10px; bottom: 10px; border: 0; border-radius: 999px; width: 44px; height: 44px;
     font-size: 20px; background: rgba(0,0,0,.5); color: #fff; }
   #reader .torch.on { background: #facc15; }
+  #reader .zoom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px;
+    background: rgba(0,0,0,.45); border-radius: 999px; padding: 4px; }
+  #reader .zoom button { border: 0; border-radius: 999px; min-width: 44px; height: 36px; font-size: 15px; font-weight: 700;
+    background: transparent; color: #fff; }
+  #reader .zoom button.on { background: #fff; color: #111; }
+  #reader .tip { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: #fff; font-size: 13px;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); pointer-events: none; }
   .row { display: flex; gap: 8px; align-items: center; }
   .row > * { flex: 1; }
   button.btn { appearance: none; border: 0; border-radius: 10px; padding: 13px 14px; font-size: 16px;
@@ -154,6 +164,10 @@
         <video id="video" playsinline muted autoplay></video>
         <div class="frame" hidden></div>
         <div class="camhint" id="camHint">Bấm “Bật camera” để bắt đầu quét</div>
+        <div class="tip" id="camTip" hidden>Cầm máy cách mã 20–30 cm, đặt QR vào giữa khung</div>
+        <div class="zoom" id="zoomBar" hidden>
+          <button type="button" data-z="1">1x</button><button type="button" data-z="2">2x</button><button type="button" data-z="3">3x</button>
+        </div>
         <button class="torch" id="torch" hidden aria-label="Đèn flash">🔦</button>
       </div>
       <div class="row" style="margin-top:10px">
@@ -535,6 +549,8 @@
   }
 
   let stream = null, running = false, cameras = [], camIndex = LS.get('camIndex', -1), torchOn = false;
+  // Zoom: dùng zoom thật của camera nếu máy cho phép, nếu không thì phóng to bằng phần mềm (cắt giữa ảnh)
+  let zoomLevel = LS.get('zoom', 2), digitalZoom = 1;
   let lastText = '', lastAt = 0, pauseUntil = 0;
   const video = $('video'), reader = $('reader');
   const canvas = document.createElement('canvas');
@@ -560,8 +576,8 @@
       const boxA = reader.clientWidth / reader.clientHeight;
       let cw = vw, ch = vh;
       if (vw / vh > boxA) cw = vh * boxA; else ch = vw / boxA;
-      cw *= 0.94; ch *= 0.94;
-      const scale = Math.min(1, 960 / Math.max(cw, ch));
+      cw = cw * 0.96 / digitalZoom; ch = ch * 0.96 / digitalZoom;
+      const scale = Math.min(1, 1080 / Math.max(cw, ch));
       canvas.width = Math.round(cw * scale); canvas.height = Math.round(ch * scale);
       ctx2d.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, canvas.width, canvas.height);
       try {
@@ -581,7 +597,7 @@
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: Object.assign(cam ? { deviceId: { exact: cam.deviceId } } : { facingMode: { ideal: 'environment' } },
-          { width: { ideal: 1280 }, height: { ideal: 720 } })
+          { width: { ideal: 1920 }, height: { ideal: 1080 } })
       });
       video.srcObject = stream;
       await video.play().catch(() => {});
@@ -589,9 +605,13 @@
       try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
       const caps = track.getCapabilities ? track.getCapabilities() : {};
       $('torch').hidden = !caps.torch; torchOn = false; $('torch').classList.remove('on');
+      await setZoom(zoomLevel);
       await det;
       running = true;
       $('camHint').hidden = true; reader.querySelector('.frame').hidden = false;
+      $('zoomBar').hidden = false; $('camTip').hidden = false;
+      setTimeout(() => { $('camTip').hidden = true; }, 6000);
+      $('scanCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
       $('toggleCam').textContent = '■ Tắt camera';
       if (!cameras.length) {
         try { cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch {}
@@ -611,7 +631,8 @@
     video.srcObject = null;
     reader.querySelector('.frame').hidden = true;
     $('camHint').textContent = 'Bấm “Bật camera” để bắt đầu quét'; $('camHint').hidden = false;
-    $('torch').hidden = true;
+    $('torch').hidden = true; $('zoomBar').hidden = true; $('camTip').hidden = true;
+    video.style.transform = ''; digitalZoom = 1;
     $('toggleCam').textContent = '▶ Bật camera';
   }
   $('toggleCam').onclick = () => (running ? stopCam() : startCam());
@@ -621,6 +642,35 @@
     camIndex = (camIndex + 1) % cameras.length; LS.set('camIndex', camIndex);
     stopCam(); startCam();
   };
+  async function setZoom(z) {
+    zoomLevel = z; LS.set('zoom', z);
+    document.querySelectorAll('#zoomBar button').forEach(b => b.classList.toggle('on', +b.dataset.z === z));
+    const track = stream && stream.getVideoTracks()[0];
+    const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom && caps.zoom.max > 1) {
+      // Zoom thật của camera (nét hơn)
+      const hw = Math.min(caps.zoom.max, Math.max(caps.zoom.min || 1, z));
+      try {
+        await track.applyConstraints({ advanced: [{ zoom: hw }] });
+        digitalZoom = z / hw; // phần còn thiếu bù bằng zoom phần mềm
+      } catch { digitalZoom = z; }
+    } else {
+      digitalZoom = z;
+    }
+    video.style.transform = digitalZoom > 1 ? `scale(${digitalZoom})` : '';
+  }
+  document.querySelectorAll('#zoomBar button').forEach(b => { b.onclick = () => setZoom(+b.dataset.z); });
+
+  // Chạm vào khung để lấy nét lại (máy Android hỗ trợ)
+  video.addEventListener('click', async (e) => {
+    const track = stream && stream.getVideoTracks()[0];
+    if (!track) return;
+    const r = reader.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    try { await track.applyConstraints({ advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x, y }] }] }); } catch {}
+    setTimeout(() => { track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); }, 1500);
+  });
+
   $('torch').onclick = async () => {
     const track = stream && stream.getVideoTracks()[0];
     if (!track) return;
