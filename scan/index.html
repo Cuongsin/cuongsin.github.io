@@ -200,7 +200,7 @@
         <div><b id="sPending">0</b><span>Chờ gửi</span></div>
       </div>
       <div class="row" style="margin-top:10px">
-        <button class="btn ghost" id="retry">↻ Gửi lại</button>
+        <button class="btn ghost" id="retry">↻ Đồng bộ</button>
         <a class="btn" id="openSheet" target="_blank" rel="noopener" hidden>📊 Mở Sheet</a>
       </div>
     </section>
@@ -371,7 +371,7 @@
     $('hello').textContent = '📦 ' + session.name;
     $('openSheet').hidden = !session.sheetUrl;
     if (session.sheetUrl) $('openSheet').href = session.sheetUrl;
-    render(); flush();
+    render(); flush(); syncCodes();
     prepareDetector().catch(() => {}); // tải sẵn bộ đọc mã để bấm "Bật camera" là quét ngay
   }
 
@@ -448,11 +448,11 @@
     $('sToday').textContent = Math.max(server + pending, today.length);
     $('sSaved').textContent = Math.max(server, today.length - pending);
     $('sPending').textContent = pending;
-    const label = { saved: 'Đã lưu', pending: 'Chờ gửi', dup: 'Trùng' };
+    const label = { saved: 'Đã lưu', pending: 'Chờ gửi', dup: 'Trùng – không lưu' };
     $('history').innerHTML = today.length
       ? today.slice().reverse().slice(0, 200).map(h =>
           `<li><span class="t">${fmtTime(h.time)}</span><span class="c">${esc(h.code)}</span>` +
-          `<span class="st ${h.status}">${label[h.status]}${h.status === 'dup' && h.firstRow ? ' · dòng ' + h.firstRow : ''}</span></li>`).join('')
+          `<span class="st ${h.status}">${label[h.status]}${h.dupOf && h.dupOf.row ? ' · dòng ' + h.dupOf.row : ''}</span></li>`).join('')
       : '<li class="empty">Chưa quét đơn nào hôm nay</li>';
   }
 
@@ -472,21 +472,62 @@
     $('net').classList.toggle('off', !on);
   }
 
-  function addCode(raw, { force = false } = {}) {
+  // ---------- Kiểm tra trùng: dựa vào Google Sheet, không dựa vào lịch sử trên máy ----------
+  // sheetCodes: các mã đang có trên Sheet (đồng bộ định kỳ) để báo trùng ngay khi quét.
+  // Khi nghi trùng sẽ hỏi lại Sheet – đơn đã bị xoá trên Sheet thì quét lại vẫn lưu bình thường.
+  let sheetCodes = new Set(LS.get('sheetCodes', []));
+  let serverV2 = LS.get('serverV2', false);
+  const saveCodes = () => LS.set('sheetCodes', [...sheetCodes]);
+  async function syncCodes() {
+    if (!session || !navigator.onLine) return;
+    try {
+      const d = await api({ action: 'codes', name: session.name, pin: session.pin });
+      if (Array.isArray(d.codes)) { sheetCodes = new Set(d.codes); saveCodes(); serverV2 = true; LS.set('serverV2', true); }
+    } catch {}
+  }
+  const fmtWhen = (t) => {
+    if (!t) return '';
+    const d = new Date(t);
+    return ' lúc ' + fmtTime(t) + (isToday(t) ? ' hôm nay' : ' ngày ' + d.toLocaleDateString('vi-VN'));
+  };
+  function warnDup(code, raw, info) {
+    beep(false); speak('Đơn này đã quét rồi'); flashFrame('bad'); pendingDup = raw;
+    const where = info && info.row ? ` – dòng ${info.row}${info.staff ? ', ' + info.staff + ' quét' : ''}${fmtWhen(info.time)}` : '';
+    showResult('warn', `⚠ Đơn này đã có trên Sheet${where}. Không lưu thêm.`, code, raw, true);
+  }
+
+  let checking = false;
+  async function addCode(raw, { force = false } = {}) {
     const code = toNumber(raw, prefs.mode);
     if (!code) { beep(false); speak('Mã không hợp lệ'); flashFrame('bad'); showResult('err', 'Mã QR không có số nào', '', raw); return; }
     if (!force) {
-      const prev = history.find(h => h.code === code);
-      if (prev) {
+      if (history.some(h => h.status === 'pending' && h.code === code)) {
         beep(false); speak('Đơn này đã quét rồi'); flashFrame('bad'); pendingDup = raw;
-        showResult('warn', `⚠ Mã này đã quét lúc ${fmtTime(prev.time)} ${isToday(prev.time) ? 'hôm nay' : new Date(prev.time).toLocaleDateString('vi-VN')}`, code, raw, true);
+        showResult('warn', '⚠ Mã này vừa quét và đang chờ gửi lên Sheet.', code, raw, true);
         return;
+      }
+      if (sheetCodes.has(code)) {
+        if (navigator.onLine && serverV2) {
+          if (checking) return;
+          checking = true;
+          showResult('ok', 'Đang kiểm tra trên Sheet…', code, raw);
+          try {
+            const d = await api({ action: 'check', code, name: session.name, pin: session.pin });
+            if (d.exists) { warnDup(code, raw, d); return; }
+            sheetCodes.delete(code); saveCodes(); // đã bị xoá trên Sheet → cho lưu lại
+          } catch (e) {
+            if (e.auth) { checking = false; flush(); return; }
+            warnDup(code, raw, null); return;
+          } finally { checking = false; }
+        } else {
+          warnDup(code, raw, null); return;
+        }
       }
     }
     history.push({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       code, raw: String(raw), time: new Date().toISOString(),
-      staff: session.name, note: prefs.note, status: 'pending'
+      staff: session.name, note: prefs.note, status: 'pending', force
     });
     saveHistory(); render(); beep(true); sayOk(code); flashFrame('hit');
     showResult('ok', navigator.onLine ? '✓ Đã quét – đang gửi lên Sheet…' : '✓ Đã quét – sẽ gửi khi có mạng', code, raw);
@@ -502,15 +543,24 @@
     try {
       const data = await api({
         name: session.name, pin: session.pin,
-        items: batch.map(({ id, code, raw, time, note }) => ({ id, code, raw, time, note }))
+        items: batch.map(({ id, code, raw, time, note, force }) => ({ id, code, raw, time, note, force: !!force }))
       });
+      if (data.v >= 2 && !serverV2) { serverV2 = true; LS.set('serverV2', true); }
       const byId = Object.fromEntries((data.saved || []).map(s => [s.id, s]));
-      batch.forEach(h => { const s = byId[h.id]; if (s) { h.status = s.duplicate ? 'dup' : 'saved'; h.firstRow = s.firstRow; } });
+      batch.forEach(h => {
+        const s = byId[h.id];
+        if (!s) return;
+        h.status = s.skipped ? 'dup' : 'saved';
+        h.dupOf = s.duplicate ? { row: s.firstRow, staff: s.firstStaff, time: s.firstTime } : null;
+        sheetCodes.add(h.code);
+      });
+      saveCodes();
       setTodayMine(data.todayMine);
       saveHistory(); render();
       const last = batch[batch.length - 1], s = byId[last.id];
       if (s && $('resCode').textContent === last.code && !$('result').classList.contains('ask')) {
-        if (s.duplicate) { showResult('warn', `Đã lưu, nhưng Sheet đã có mã này ở dòng ${s.firstRow}`, last.code, last.raw); speak('Cảnh báo, đơn bị trùng trên Sheet'); }
+        if (s.skipped) warnDup(last.code, last.raw, last.dupOf);
+        else if (s.duplicate) showResult('warn', `Đã lưu (bấm "Vẫn lưu"). Mã này cũng có ở dòng ${s.firstRow}.`, last.code, last.raw);
         else showResult('ok', '✓ Đã lưu lên Google Sheet', last.code, last.raw);
       }
       sending = false;
@@ -679,7 +729,7 @@
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && running) stopCam();
-    if (!document.hidden && session) { render(); flush(); }
+    if (!document.hidden && session) { render(); flush(); syncCodes(); }
   });
 
   // ---------- Nút ----------
@@ -687,7 +737,7 @@
   $('skipDup').onclick = () => { pendingDup = null; $('result').className = 'result'; };
   $('manualAdd').onclick = () => { const v = $('manual').value.trim(); if (v) { addCode(v); $('manual').value = ''; } };
   $('manual').addEventListener('keydown', e => { if (e.key === 'Enter') $('manualAdd').click(); });
-  $('retry').onclick = () => flush();
+  $('retry').onclick = () => { flush(); syncCodes(); };
 
   // ---------- Cài đặt ----------
   $('openSettings').onclick = () => {
@@ -711,6 +761,7 @@
   window.addEventListener('online', () => { updateNet(); flush(); });
   window.addEventListener('offline', updateNet);
   setInterval(flush, 30000);
+  setInterval(syncCodes, 120000); // cập nhật danh sách mã trên Sheet mỗi 2 phút
   updateNet();
   if (session && serverUrl()) showApp(); else showLogin();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

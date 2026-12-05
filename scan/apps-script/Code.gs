@@ -41,7 +41,18 @@ function doPost(e) {
     var sheet = layTrangDon(ss);
 
     if (data.action === 'login') {
-      return traVe({ ok: true, name: nv.name, sheet: ss.getName(), sheetUrl: ss.getUrl(), todayMine: demHomNay(sheet, nv.name) });
+      return traVe({ ok: true, v: 2, name: nv.name, sheet: ss.getName(), sheetUrl: ss.getUrl(), todayMine: demHomNay(sheet, nv.name) });
+    }
+
+    // Danh sách mã đang có trên Sheet (để app kiểm tra trùng ngay khi quét)
+    if (data.action === 'codes') {
+      return traVe({ ok: true, v: 2, codes: Object.keys(layMaDaCo(sheet)) });
+    }
+
+    // Kiểm tra 1 mã có trên Sheet không (đọc lại Sheet nên đơn đã xoá sẽ không còn tính là trùng)
+    if (data.action === 'check') {
+      var info = layMaDaCo(sheet)[String(data.code || '').trim()];
+      return traVe({ ok: true, v: 2, exists: !!info, row: info ? info.row : null, staff: info ? info.staff : null, time: info ? info.time : null });
     }
 
     var items = Array.isArray(data.items) ? data.items : [];
@@ -52,23 +63,29 @@ function doPost(e) {
     items.forEach(function (it) {
       var ma = String(it.code || '').trim();
       if (!ma) return;
-      var trung = daCo.hasOwnProperty(ma);
+      var cu = daCo[ma];
+      // Mã đã có và người quét không bấm "Vẫn lưu" → không ghi thêm
+      if (cu && !it.force) {
+        ketQua.push({ id: it.id, code: ma, duplicate: true, skipped: true, firstRow: cu.row, firstStaff: cu.staff, firstTime: cu.time });
+        return;
+      }
+      var thoiGian = it.time ? new Date(it.time) : new Date();
       rows.push([
-        it.time ? new Date(it.time) : new Date(),
+        thoiGian,
         "'" + ma,                      // dấu ' giữ nguyên số 0 ở đầu và không bị đổi thành 1.2E+15
         String(it.raw || ''),
         nv.name,                       // tên lấy từ tài khoản đã đăng nhập, không tin máy gửi lên
         String(it.note || ''),
-        trung ? 'TRÙNG (dòng ' + daCo[ma] + ')' : ''
+        cu ? 'TRÙNG (dòng ' + cu.row + ')' : ''
       ]);
-      ketQua.push({ id: it.id, code: ma, duplicate: trung, firstRow: trung ? daCo[ma] : null });
-      daCo[ma] = sheet.getLastRow() + rows.length; // phát hiện trùng trong cùng một lần gửi
+      ketQua.push({ id: it.id, code: ma, duplicate: !!cu, skipped: false, firstRow: cu ? cu.row : null, firstStaff: cu ? cu.staff : null, firstTime: cu ? cu.time : null });
+      if (!cu) daCo[ma] = { row: sheet.getLastRow() + rows.length, staff: nv.name, time: thoiGian.toISOString() }; // trùng trong cùng một lần gửi
     });
 
     if (rows.length) {
       sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, TIEU_DE.length).setValues(rows);
     }
-    return traVe({ ok: true, saved: ketQua, todayMine: demHomNay(sheet, nv.name) });
+    return traVe({ ok: true, v: 2, saved: ketQua, todayMine: demHomNay(sheet, nv.name) });
   } catch (err) {
     return traVe({ ok: false, error: String(err) });
   } finally {
@@ -126,15 +143,19 @@ function layTrangDon(ss) {
   return sheet;
 }
 
-// Trả về { mã: số dòng đầu tiên } của các mã đã lưu.
+// Trả về { mã: {row, staff, time} } – lần lưu đầu tiên của mỗi mã đang có trên Sheet.
 function layMaDaCo(sheet) {
   var map = {};
   var last = sheet.getLastRow();
   if (last < 2) return map;
-  var values = sheet.getRange(2, 2, last - 1, 1).getDisplayValues();
+  var values = sheet.getRange(2, 1, last - 1, 4).getValues();
+  var shown = sheet.getRange(2, 2, last - 1, 1).getDisplayValues();
   for (var i = 0; i < values.length; i++) {
-    var ma = String(values[i][0]).replace(/^'/, '').trim();
-    if (ma && !map.hasOwnProperty(ma)) map[ma] = i + 2;
+    var ma = String(shown[i][0]).replace(/^'/, '').trim();
+    if (ma && !map.hasOwnProperty(ma)) {
+      var t = values[i][0];
+      map[ma] = { row: i + 2, staff: String(values[i][3] || ''), time: t instanceof Date ? t.toISOString() : null };
+    }
   }
   return map;
 }
