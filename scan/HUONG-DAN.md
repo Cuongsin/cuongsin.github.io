@@ -49,10 +49,12 @@ Android: mở bằng Chrome → menu ⋮ → **Thêm vào màn hình chính**.
 ## Cách dùng hằng ngày
 
 - **Bật camera** → đưa mã vào khung → "bíp" là xong, quét tiếp.
-- **Giọng đọc**: quét được → đọc *"Quét thành công"*; quét trùng → *"Đơn này đã quét rồi"*.
-  Đổi trong ⚙️ Cài đặt (có thể đọc thêm 4 số cuối của mã, hoặc tắt). Không nghe thấy tiếng:
-  gạt nút **im lặng** bên hông iPhone sang chế độ chuông, tăng âm lượng. Nếu máy đọc giọng nước ngoài:
-  Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → **Tiếng Việt** để tải giọng Việt.
+- **Giọng đọc**: quét được → đọc *"Quét thành công"* (kèm tiếng "ting-ting"); quét trùng → *"Đơn này đã quét rồi"*
+  (tiếng "bù-bù"). Đổi trong ⚙️ Cài đặt: đọc thêm 4 số cuối, hoặc tắt.
+  **Không nghe thấy?** ⚙️ Cài đặt → **🔊 Nghe thử** – dòng chữ bên dưới sẽ cho biết nguyên nhân:
+  1. Gạt nút **im lặng** bên hông iPhone sang chế độ chuông, tăng âm lượng.
+  2. Nếu báo *chưa có giọng tiếng Việt*: Cài đặt iPhone → Trợ năng → Nội dung được đọc → Giọng nói →
+     **Tiếng Việt** → chọn **Linh** → tải về, rồi mở lại app.
 - **Đèn flash** 🔦 hiện ở góc khung camera nếu máy hỗ trợ (chủ yếu Android).
 - **Quét trùng**: app cảnh báo, hỏi *Vẫn lưu / Bỏ qua*. Sheet đánh dấu cột "Trùng?" nếu mã đã có (kể cả người khác quét).
 - **Mất mạng**: cứ quét, đơn nằm ở "Chờ gửi" và tự gửi khi có mạng.
