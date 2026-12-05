@@ -1,5 +1,5 @@
 // Lưu sẵn app trên máy để mở được cả khi mạng yếu.
-const CACHE = 'quet-don-v4';
+const CACHE = 'quet-don-v5';
 const FILES = ['./', 'index.html', 'config.js', 'barcode-detector.js', 'zxing_reader.wasm', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
