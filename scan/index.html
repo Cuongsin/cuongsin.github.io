@@ -7,8 +7,10 @@
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Quét Đơn">
 <style>
   :root {
@@ -16,30 +18,49 @@
     --brand: #0f766e; --brand-ink: #fff; --ok: #15803d; --ok-bg: #dcfce7;
     --warn: #b45309; --warn-bg: #fef3c7; --err: #b91c1c; --err-bg: #fee2e2;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  [hidden] { display: none !important; }
   header { position: sticky; top: 0; z-index: 5; background: var(--brand); color: var(--brand-ink);
     display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 10px) 14px 10px; }
   header h1 { font-size: 18px; margin: 0; flex: 1; }
   .pill { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.18); white-space: nowrap; }
   .pill.off { background: #fbbf24; color: #111; }
   .icon-btn { background: none; border: 0; color: inherit; font-size: 22px; padding: 4px 6px; cursor: pointer; }
-  main { max-width: 560px; margin: 0 auto; padding: 12px 12px 40px; }
+  main { max-width: 560px; margin: 0 auto; padding: 12px 12px calc(env(safe-area-inset-bottom) + 40px); }
   .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px;
     box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #111; min-height: 220px; }
   #reader video { border-radius: 12px; }
   .row { display: flex; gap: 8px; align-items: center; }
   .row > * { flex: 1; }
-  button.btn { appearance: none; border: 0; border-radius: 10px; padding: 12px 14px; font-size: 16px;
+  button.btn { appearance: none; border: 0; border-radius: 10px; padding: 13px 14px; font-size: 16px;
     font-weight: 600; cursor: pointer; background: var(--brand); color: var(--brand-ink); }
   button.btn.secondary { background: #e6f2f1; color: var(--brand); }
   button.btn.ghost { background: #f3f4f6; color: var(--ink); }
+  button.btn.danger { background: var(--err-bg); color: var(--err); }
   button.btn:disabled { opacity: .5; }
-  input, select { width: 100%; font-size: 16px; padding: 11px 12px; border: 1px solid var(--line);
-    border-radius: 10px; background: #fff; color: var(--ink); }
-  label { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+  a.btn { display: block; text-align: center; text-decoration: none; border-radius: 10px; padding: 13px 14px;
+    font-weight: 600; background: #e6f2f1; color: var(--brand); }
+  input, select { width: 100%; font-size: 16px; padding: 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff; color: var(--ink); -webkit-appearance: none; appearance: none; }
+  select { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 4px; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .msgline { min-height: 22px; font-size: 14px; margin-top: 10px; }
+  .msgline.err { color: var(--err); } .msgline.ok { color: var(--ok); }
+
+  /* Đăng nhập */
+  #loginView { min-height: 100vh; display: flex; flex-direction: column; justify-content: center;
+    padding: calc(env(safe-area-inset-top) + 20px) 16px 30px; max-width: 420px; margin: 0 auto; }
+  .logo { text-align: center; margin-bottom: 18px; }
+  .logo img { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 6px 18px rgba(15,118,110,.3); }
+  .logo h2 { margin: 10px 0 0; font-size: 24px; }
+  #pin { font-size: 26px; letter-spacing: 10px; text-align: center; }
+  .install { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px; font-size: 14px; margin-top: 14px; }
+
+  /* Kết quả quét */
   .result { display: none; border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
   .result.show { display: block; }
   .result.ok { background: var(--ok-bg); color: var(--ok); }
@@ -49,13 +70,13 @@
   .result .msg { font-weight: 600; }
   .result .raw { font-size: 12px; color: var(--muted); word-break: break-all; margin-top: 2px; }
   .result .actions { margin-top: 10px; display: none; gap: 8px; }
-  .result.warn .actions { display: flex; }
+  .result.warn.ask .actions { display: flex; }
+
   .stats { display: flex; gap: 8px; text-align: center; }
   .stats div { flex: 1; background: #f9fafb; border-radius: 10px; padding: 8px 4px; }
   .stats b { display: block; font-size: 22px; }
   .stats span { font-size: 12px; color: var(--muted); }
-  h2 { font-size: 15px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
-  h2 small { font-weight: 400; color: var(--muted); }
+  h3.sec { font-size: 15px; margin: 0 0 8px; }
   ul.list { list-style: none; margin: 0; padding: 0; }
   ul.list li { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
   ul.list li:first-child { border-top: 0; }
@@ -65,80 +86,108 @@
   .st.saved { background: var(--ok-bg); color: var(--ok); }
   .st.pending { background: #e5e7eb; color: #374151; }
   .st.dup { background: var(--warn-bg); color: var(--warn); }
-  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 10px 0; }
-  .hint { font-size: 13px; color: var(--muted); }
+  .empty { color: var(--muted); font-size: 14px; justify-content: center; }
+
   dialog { border: 0; border-radius: 16px; padding: 0; width: min(520px, 94vw); max-height: 90vh; }
   dialog::backdrop { background: rgba(0,0,0,.45); }
   dialog form { padding: 16px; }
   dialog h3 { margin: 0 0 4px; }
-  .test-out { font-size: 14px; margin-top: 8px; min-height: 20px; }
   .flash { animation: flash .5s; }
   @keyframes flash { from { box-shadow: 0 0 0 4px var(--brand); } to { box-shadow: 0 1px 2px rgba(0,0,0,.06); } }
 </style>
 </head>
 <body>
-<header>
-  <h1>📦 Quét Đơn</h1>
-  <span id="net" class="pill">Trực tuyến</span>
-  <button class="icon-btn" id="openSettings" aria-label="Cài đặt">⚙️</button>
-</header>
 
-<main>
-  <section class="card" id="scanCard">
-    <div id="reader"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn" id="toggleCam">▶ Bật camera</button>
-      <button class="btn ghost" id="switchCam" title="Đổi camera">🔄 Đổi camera</button>
+<!-- ============ ĐĂNG NHẬP ============ -->
+<section id="loginView" hidden>
+  <div class="logo">
+    <img src="icon-192.png" alt="">
+    <h2 id="shopTitle">Quét Đơn</h2>
+    <div class="hint">Quét mã đơn hàng – tự lưu lên Google Sheet</div>
+  </div>
+
+  <div class="card">
+    <div id="serverBox" hidden>
+      <label for="serverUrl" style="margin-top:0">Đường dẫn máy chủ (Apps Script /exec)</label>
+      <input id="serverUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+      <p class="hint">Chỉ chủ shop cần điền mục này. Hỏi chủ shop nếu bạn chưa có.</p>
     </div>
-    <div id="result" class="result" role="status" aria-live="polite">
-      <div class="msg" id="resMsg"></div>
-      <div class="code" id="resCode"></div>
-      <div class="raw" id="resRaw"></div>
-      <div class="actions">
-        <button class="btn" id="saveAnyway">Vẫn lưu</button>
-        <button class="btn ghost" id="skipDup">Bỏ qua</button>
+
+    <label for="staffSel" style="margin-top:0">Tên của bạn</label>
+    <select id="staffSel"><option value="">Đang tải danh sách…</option></select>
+    <input id="staffName" placeholder="Nhập tên" hidden autocomplete="username">
+
+    <label for="pin">Mã PIN</label>
+    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="••••" autocomplete="current-password">
+
+    <button class="btn" id="loginBtn" style="width:100%;margin-top:16px">Đăng nhập</button>
+    <div class="msgline" id="loginMsg"></div>
+  </div>
+
+  <div class="install" id="installHint" hidden>
+    <b>📲 Cài app lên màn hình chính iPhone:</b><br>
+    Mở trang này bằng <b>Safari</b> → bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên ↑) → kéo xuống chọn
+    <b>“Thêm vào MH chính”</b> → <b>Thêm</b>. Sau đó mở app từ biểu tượng “Quét Đơn” và đăng nhập.
+  </div>
+</section>
+
+<!-- ============ MÀN HÌNH CHÍNH ============ -->
+<div id="appView" hidden>
+  <header>
+    <h1 id="hello">📦 Quét Đơn</h1>
+    <span id="net" class="pill">Trực tuyến</span>
+    <button class="icon-btn" id="openSettings" aria-label="Cài đặt">⚙️</button>
+  </header>
+
+  <main>
+    <section class="card" id="scanCard">
+      <div id="reader"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="toggleCam">▶ Bật camera</button>
+        <button class="btn ghost" id="switchCam">🔄 Đổi camera</button>
       </div>
-    </div>
-  </section>
+      <div id="result" class="result" role="status" aria-live="polite">
+        <div class="msg" id="resMsg"></div>
+        <div class="code" id="resCode"></div>
+        <div class="raw" id="resRaw"></div>
+        <div class="actions">
+          <button class="btn" id="saveAnyway">Vẫn lưu</button>
+          <button class="btn ghost" id="skipDup">Bỏ qua</button>
+        </div>
+      </div>
+    </section>
 
-  <section class="card">
-    <label for="manual" style="margin-top:0">Nhập tay (khi mã bị mờ, không quét được)</label>
-    <div class="row">
-      <input id="manual" inputmode="numeric" placeholder="Nhập mã đơn…" autocomplete="off" style="flex:3">
-      <button class="btn secondary" id="manualAdd">Lưu</button>
-    </div>
-  </section>
+    <section class="card">
+      <label for="manual" style="margin-top:0">Nhập tay (khi mã bị mờ, không quét được)</label>
+      <div class="row">
+        <input id="manual" inputmode="numeric" placeholder="Nhập mã đơn…" autocomplete="off" style="flex:3">
+        <button class="btn secondary" id="manualAdd">Lưu</button>
+      </div>
+    </section>
 
-  <section class="card">
-    <div class="stats">
-      <div><b id="sToday">0</b><span>Hôm nay</span></div>
-      <div><b id="sSaved">0</b><span>Đã lên Sheet</span></div>
-      <div><b id="sPending">0</b><span>Chờ gửi</span></div>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn ghost" id="retry">↻ Gửi lại đơn chờ</button>
-    </div>
-  </section>
+    <section class="card">
+      <div class="stats">
+        <div><b id="sToday">0</b><span>Bạn quét hôm nay</span></div>
+        <div><b id="sSaved">0</b><span>Đã lên Sheet</span></div>
+        <div><b id="sPending">0</b><span>Chờ gửi</span></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost" id="retry">↻ Gửi lại</button>
+        <a class="btn" id="openSheet" target="_blank" rel="noopener" hidden>📊 Mở Sheet</a>
+      </div>
+    </section>
 
-  <section class="card">
-    <h2>Lịch sử hôm nay <small id="who"></small></h2>
-    <ul class="list" id="history"></ul>
-  </section>
-</main>
+    <section class="card">
+      <h3 class="sec">Lịch sử hôm nay trên máy này</h3>
+      <ul class="list" id="history"></ul>
+    </section>
+  </main>
+</div>
 
 <dialog id="settings">
   <form method="dialog" id="settingsForm">
     <h3>Cài đặt</h3>
-    <p class="hint">Mỗi điện thoại chỉ cần cài một lần. Hỏi chủ cửa hàng để lấy đường dẫn và mật khẩu.</p>
-
-    <label for="cfgName">Tên nhân viên</label>
-    <input id="cfgName" placeholder="VD: Lan" required>
-
-    <label for="cfgUrl">Đường dẫn Google Apps Script (kết thúc bằng /exec)</label>
-    <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" required>
-
-    <label for="cfgKey">Mật khẩu cửa hàng</label>
-    <input id="cfgKey" type="password" placeholder="Mật khẩu đặt trong Apps Script" required>
+    <p class="hint" id="whoami"></p>
 
     <label for="cfgMode">Chuyển nội dung QR thành số</label>
     <select id="cfgMode">
@@ -146,24 +195,24 @@
       <option value="digits">Lấy tất cả chữ số, ghép lại</option>
       <option value="raw">Giữ nguyên nội dung QR</option>
     </select>
-    <p class="hint">VD: QR “DH-2024-000123” → dãy dài nhất: <b>000123</b>; tất cả chữ số: <b>2024000123</b>.</p>
+    <p class="hint">VD: “DH-2024-000123” → dãy dài nhất: <b>000123</b>; tất cả chữ số: <b>2024000123</b>.</p>
 
     <label for="cfgNote">Ghi chú gắn kèm mỗi đơn (tuỳ chọn)</label>
-    <input id="cfgNote" placeholder="VD: Đóng gói, Giao Shopee, Trả hàng…">
+    <input id="cfgNote" placeholder="VD: Đóng gói, Giao Shopee, Hàng hoàn…">
 
-    <label><input type="checkbox" id="cfgSound" style="width:auto"> Kêu “bíp” và rung khi quét được</label>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)">
+      <input type="checkbox" id="cfgSound" style="width:auto"> Kêu “bíp” và rung khi quét được</label>
 
-    <div class="test-out" id="testOut"></div>
-    <div class="row" style="margin-top:12px">
-      <button class="btn ghost" type="button" id="testConn">Kiểm tra kết nối</button>
-      <button class="btn" value="save" id="saveSettings">Lưu cài đặt</button>
+    <div class="row" style="margin-top:16px">
+      <button class="btn" value="save">Lưu</button>
     </div>
     <div class="row" style="margin-top:8px">
-      <button class="btn ghost" type="button" id="clearHistory">Xoá lịch sử trên máy này</button>
+      <button class="btn danger" type="button" id="logoutBtn">Đăng xuất</button>
     </div>
   </form>
 </dialog>
 
+<script src="config.js"></script>
 <script src="html5-qrcode.min.js"></script>
 <script>
 (() => {
@@ -171,21 +220,128 @@
   const $ = (id) => document.getElementById(id);
   const LS = {
     get(k, d) { try { const v = localStorage.getItem('qd_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { localStorage.setItem('qd_' + k, JSON.stringify(v)); }
+    set(k, v) { localStorage.setItem('qd_' + k, JSON.stringify(v)); },
+    del(k) { localStorage.removeItem('qd_' + k); }
   };
+  const CONF = window.QD_CONFIG || {};
+  const serverUrl = () => (CONF.scriptUrl || LS.get('serverUrl', '')).trim();
 
   // ---------- Trạng thái ----------
-  let cfg = Object.assign({ name: '', url: '', key: '', mode: 'longest', note: '', sound: true }, LS.get('cfg', {}));
+  let prefs = Object.assign({ mode: 'longest', note: '', sound: true }, LS.get('prefs', {}));
+  let session = LS.get('session', null);   // {name, pin, sheetUrl}
+  let todayMine = LS.get('todayMine', null); // {date, n} – số liệu từ Sheet
   // history: [{id, code, raw, time, staff, note, status: 'pending'|'saved'|'dup', firstRow}]
   let history = LS.get('history', []);
   const saveHistory = () => LS.set('history', history);
-
-  // Chỉ giữ 30 ngày gần nhất trên máy để không đầy bộ nhớ
-  const cutoff = Date.now() - 30 * 864e5;
+  const cutoff = Date.now() - 30 * 864e5; // chỉ giữ 30 ngày trên máy
   history = history.filter(h => h.status === 'pending' || new Date(h.time).getTime() > cutoff);
   saveHistory();
 
-  // ---------- Chuyển QR thành số ----------
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
+  // ---------- Gọi máy chủ ----------
+  async function api(payload, url = serverUrl()) {
+    if (!url) throw new Error('Chưa có đường dẫn máy chủ');
+    const res = await fetch(url, {
+      method: 'POST', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // tránh lỗi CORS với Apps Script
+      body: JSON.stringify(payload)
+    });
+    let data;
+    try { data = await res.json(); } catch { throw new Error('Máy chủ trả về sai định dạng – kiểm tra lại đường dẫn /exec và quyền "Bất kỳ ai"'); }
+    if (!data.ok) { const e = new Error(data.error || 'Lỗi không xác định'); e.auth = !!data.auth; throw e; }
+    return data;
+  }
+
+  // ================= ĐĂNG NHẬP =================
+  function showLogin() {
+    stopCam();
+    $('appView').hidden = true; $('loginView').hidden = false;
+    $('shopTitle').textContent = CONF.shopName || 'Quét Đơn';
+    $('serverBox').hidden = !!CONF.scriptUrl;
+    $('serverUrl').value = LS.get('serverUrl', '');
+    $('installHint').hidden = !(isIOS && !standalone);
+    $('pin').value = '';
+    loadStaff();
+  }
+
+  async function loadStaff() {
+    const sel = $('staffSel');
+    if (!serverUrl()) { useNameInput(); return; }
+    sel.innerHTML = '<option value="">Đang tải danh sách…</option>';
+    try {
+      const d = await api({ action: 'staff' });
+      const last = LS.get('lastName', '');
+      sel.innerHTML = '<option value="">— Chọn tên —</option>' +
+        d.staff.map(n => `<option${n === last ? ' selected' : ''}>${esc(n)}</option>`).join('');
+      sel.hidden = false; $('staffName').hidden = true;
+      $('loginMsg').textContent = '';
+    } catch (e) {
+      useNameInput();
+      $('loginMsg').className = 'msgline err';
+      $('loginMsg').textContent = navigator.onLine ? 'Không tải được danh sách tên: ' + e.message : 'Đang mất mạng – cần có mạng để đăng nhập lần đầu.';
+    }
+  }
+  function useNameInput() {
+    $('staffSel').hidden = true; $('staffName').hidden = false;
+    $('staffName').value = LS.get('lastName', '');
+  }
+
+  $('serverUrl').addEventListener('change', () => {
+    const v = $('serverUrl').value.trim();
+    if (v && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(v)) {
+      $('loginMsg').className = 'msgline err';
+      $('loginMsg').textContent = 'Đường dẫn phải dạng https://script.google.com/macros/s/…/exec';
+      return;
+    }
+    if (v === LS.get('serverUrl', '')) return; // không đổi thì không tải lại (tránh mất tên đã chọn)
+    LS.set('serverUrl', v); loadStaff();
+  });
+
+  $('loginBtn').onclick = async () => {
+    const name = $('staffSel').hidden ? $('staffName').value.trim() : $('staffSel').value;
+    const pin = $('pin').value.trim();
+    const msg = $('loginMsg');
+    msg.className = 'msgline';
+    if (!serverUrl()) { msg.className = 'msgline err'; msg.textContent = 'Chưa có đường dẫn máy chủ.'; return; }
+    if (!name) { msg.className = 'msgline err'; msg.textContent = 'Hãy chọn tên của bạn.'; return; }
+    if (!pin) { msg.className = 'msgline err'; msg.textContent = 'Hãy nhập mã PIN.'; $('pin').focus(); return; }
+    $('loginBtn').disabled = true; msg.textContent = 'Đang đăng nhập…';
+    try {
+      const d = await api({ action: 'login', name, pin });
+      session = { name: d.name, pin, sheetUrl: d.sheetUrl };
+      LS.set('session', session); LS.set('lastName', d.name);
+      setTodayMine(d.todayMine);
+      showApp();
+    } catch (e) {
+      msg.className = 'msgline err'; msg.textContent = '❌ ' + e.message;
+    } finally { $('loginBtn').disabled = false; }
+  };
+  $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+
+  function logout() {
+    const pending = history.filter(h => h.status === 'pending').length;
+    if (pending && !confirm(`Còn ${pending} đơn CHƯA gửi lên Sheet. Đăng xuất bây giờ thì các đơn này vẫn được giữ và sẽ gửi khi đăng nhập lại. Tiếp tục?`)) return;
+    session = null; LS.del('session');
+    if ($('settings').open) $('settings').close();
+    showLogin();
+  }
+
+  // ================= MÀN HÌNH CHÍNH =================
+  function showApp() {
+    $('loginView').hidden = true; $('appView').hidden = false;
+    $('hello').textContent = '📦 ' + session.name;
+    $('openSheet').hidden = !session.sheetUrl;
+    if (session.sheetUrl) $('openSheet').href = session.sheetUrl;
+    render(); flush();
+  }
+
+  const todayKey = () => new Date().toDateString();
+  function setTodayMine(n) {
+    if (typeof n === 'number') { todayMine = { date: todayKey(), n }; LS.set('todayMine', todayMine); }
+  }
+
   function toNumber(text, mode) {
     const s = String(text).trim();
     if (mode === 'raw') return s;
@@ -194,10 +350,9 @@
     return runs.reduce((a, b) => (b.length > a.length ? b : a), '');
   }
 
-  // ---------- Âm thanh ----------
   let audioCtx;
   function beep(ok = true) {
-    if (!cfg.sound) return;
+    if (!prefs.sound) return;
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -208,30 +363,29 @@
     if (navigator.vibrate) navigator.vibrate(ok ? 80 : [100, 60, 100]);
   }
 
-  // ---------- Hiển thị ----------
-  const isToday = (t) => new Date(t).toDateString() === new Date().toDateString();
+  const isToday = (t) => new Date(t).toDateString() === todayKey();
   const fmtTime = (t) => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function render() {
-    const today = history.filter(h => isToday(h.time));
-    $('sToday').textContent = today.length;
-    $('sSaved').textContent = today.filter(h => h.status !== 'pending').length;
-    $('sPending').textContent = history.filter(h => h.status === 'pending').length;
-    $('who').textContent = cfg.name ? '· ' + cfg.name : '';
+    const today = history.filter(h => isToday(h.time) && (!session || h.staff === session.name));
+    const pending = history.filter(h => h.status === 'pending' && (!session || h.staff === session.name)).length;
+    const server = todayMine && todayMine.date === todayKey() ? todayMine.n : 0;
+    $('sToday').textContent = Math.max(server + pending, today.length);
+    $('sSaved').textContent = Math.max(server, today.length - pending);
+    $('sPending').textContent = pending;
     const label = { saved: 'Đã lưu', pending: 'Chờ gửi', dup: 'Trùng' };
     $('history').innerHTML = today.length
       ? today.slice().reverse().slice(0, 200).map(h =>
           `<li><span class="t">${fmtTime(h.time)}</span><span class="c">${esc(h.code)}</span>` +
-          `<span class="st ${h.status}" title="${h.status === 'dup' && h.firstRow ? 'Đã có ở dòng ' + h.firstRow : ''}">${label[h.status]}</span></li>`).join('')
+          `<span class="st ${h.status}">${label[h.status]}${h.status === 'dup' && h.firstRow ? ' · dòng ' + h.firstRow : ''}</span></li>`).join('')
       : '<li class="empty">Chưa quét đơn nào hôm nay</li>';
   }
 
   let pendingDup = null;
-  function showResult(kind, msg, code, raw) {
+  function showResult(kind, msg, code, raw, ask = false) {
     const r = $('result');
-    r.className = 'result show ' + kind;
-    r.querySelector('.actions').style.display = '';
+    r.className = 'result show ' + kind + (ask ? ' ask' : '');
     $('resMsg').textContent = msg;
     $('resCode').textContent = code || '';
     $('resRaw').textContent = raw && raw !== code ? 'QR gốc: ' + raw : '';
@@ -240,95 +394,69 @@
 
   function updateNet() {
     const on = navigator.onLine;
-    $('net').textContent = on ? 'Trực tuyến' : 'Mất mạng – lưu tạm';
+    $('net').textContent = on ? 'Trực tuyến' : 'Mất mạng';
     $('net').classList.toggle('off', !on);
   }
 
-  // ---------- Ghi nhận một mã ----------
   function addCode(raw, { force = false } = {}) {
-    const code = toNumber(raw, cfg.mode);
-    if (!code) {
-      beep(false);
-      showResult('err', 'Mã QR không có số nào', '', raw);
-      return;
-    }
+    const code = toNumber(raw, prefs.mode);
+    if (!code) { beep(false); showResult('err', 'Mã QR không có số nào', '', raw); return; }
     if (!force) {
       const prev = history.find(h => h.code === code);
       if (prev) {
-        beep(false);
-        pendingDup = raw;
-        showResult('warn', `⚠ Mã này đã quét lúc ${fmtTime(prev.time)} ${isToday(prev.time) ? 'hôm nay' : new Date(prev.time).toLocaleDateString('vi-VN')}`, code, raw);
+        beep(false); pendingDup = raw;
+        showResult('warn', `⚠ Mã này đã quét lúc ${fmtTime(prev.time)} ${isToday(prev.time) ? 'hôm nay' : new Date(prev.time).toLocaleDateString('vi-VN')}`, code, raw, true);
         return;
       }
     }
-    const item = {
+    history.push({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       code, raw: String(raw), time: new Date().toISOString(),
-      staff: cfg.name, note: cfg.note, status: 'pending'
-    };
-    history.push(item); saveHistory(); render();
-    beep(true);
+      staff: session.name, note: prefs.note, status: 'pending'
+    });
+    saveHistory(); render(); beep(true);
     showResult('ok', navigator.onLine ? '✓ Đã quét – đang gửi lên Sheet…' : '✓ Đã quét – sẽ gửi khi có mạng', code, raw);
     flush();
   }
 
-  // ---------- Gửi lên Google Sheet ----------
   let sending = false;
-  async function post(payload) {
-    // text/plain để tránh lỗi CORS với Google Apps Script
-    const res = await fetch(cfg.url, {
-      method: 'POST', redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Lỗi không xác định');
-    return data;
-  }
-
   async function flush() {
-    if (sending || !navigator.onLine) return;
-    if (!cfg.url || !cfg.key) { openSettings(); return; }
-    const batch = history.filter(h => h.status === 'pending').slice(0, 50);
+    if (sending || !navigator.onLine || !session) return;
+    const batch = history.filter(h => h.status === 'pending' && h.staff === session.name).slice(0, 50);
     if (!batch.length) return;
     sending = true;
     try {
-      const data = await post({
-        key: cfg.key,
-        items: batch.map(({ id, code, raw, time, staff, note }) => ({ id, code, raw, time, staff, note }))
+      const data = await api({
+        name: session.name, pin: session.pin,
+        items: batch.map(({ id, code, raw, time, note }) => ({ id, code, raw, time, note }))
       });
       const byId = Object.fromEntries((data.saved || []).map(s => [s.id, s]));
-      batch.forEach(h => {
-        const s = byId[h.id];
-        if (s) { h.status = s.duplicate ? 'dup' : 'saved'; h.firstRow = s.firstRow; }
-      });
+      batch.forEach(h => { const s = byId[h.id]; if (s) { h.status = s.duplicate ? 'dup' : 'saved'; h.firstRow = s.firstRow; } });
+      setTodayMine(data.todayMine);
       saveHistory(); render();
       const last = batch[batch.length - 1], s = byId[last.id];
-      if (s && $('resCode').textContent === last.code) {
+      if (s && $('resCode').textContent === last.code && !$('result').classList.contains('ask')) {
         if (s.duplicate) showResult('warn', `Đã lưu, nhưng Sheet đã có mã này ở dòng ${s.firstRow}`, last.code, last.raw);
         else showResult('ok', '✓ Đã lưu lên Google Sheet', last.code, last.raw);
-        $('result').querySelector('.actions').style.display = 'none';
       }
       sending = false;
-      if (history.some(h => h.status === 'pending')) flush();
+      if (history.some(h => h.status === 'pending' && h.staff === session.name)) flush();
     } catch (e) {
       sending = false;
-      const msg = /mật khẩu/i.test(e.message) ? 'Sai mật khẩu – kiểm tra Cài đặt' : 'Chưa gửi được (' + e.message + '). Đơn vẫn được giữ trên máy.';
-      showResult('err', msg, $('resCode').textContent);
+      if (e.auth) { alert(e.message + '. Vui lòng đăng nhập lại.'); session = null; LS.del('session'); showLogin(); return; }
+      showResult('err', 'Chưa gửi được (' + e.message + '). Đơn vẫn được giữ trên máy và sẽ tự gửi lại.', $('resCode').textContent);
     }
   }
 
   // ---------- Camera ----------
   let scanner, running = false, cameras = [], camIndex = LS.get('camIndex', -1);
   let lastText = '', lastAt = 0;
-
   function onScan(text) {
     const now = Date.now();
     if (text === lastText && now - lastAt < 3000) return; // tránh đọc 1 mã nhiều lần liên tiếp
     lastText = text; lastAt = now;
     addCode(text);
   }
-
   async function startCam() {
     if (!window.Html5Qrcode) { showResult('err', 'Không tải được thư viện quét mã'); return; }
     scanner = scanner || new Html5Qrcode('reader', {
@@ -346,80 +474,53 @@
         fps: 12,
         qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.75); return { width: s, height: s }; }
       }, onScan, () => {});
-      running = true;
-      $('toggleCam').textContent = '■ Tắt camera';
+      running = true; $('toggleCam').textContent = '■ Tắt camera';
       if (!cameras.length) { try { cameras = await Html5Qrcode.getCameras(); } catch {} }
     } catch (e) {
-      showResult('err', 'Không mở được camera. Hãy cho phép quyền camera cho trang này. (' + (e.message || e) + ')');
+      showResult('err', 'Không mở được camera. Vào Cài đặt iPhone → Safari → Camera → Cho phép, rồi thử lại. (' + (e.message || e) + ')');
     }
   }
   async function stopCam() {
     if (scanner && running) { try { await scanner.stop(); } catch {} }
-    running = false;
-    $('toggleCam').textContent = '▶ Bật camera';
+    running = false; $('toggleCam').textContent = '▶ Bật camera';
   }
-
   $('toggleCam').onclick = () => (running ? stopCam() : startCam());
   $('switchCam').onclick = async () => {
     if (!cameras.length) { try { cameras = await Html5Qrcode.getCameras(); } catch {} }
-    if (cameras.length < 2) { showResult('warn', 'Máy chỉ có 1 camera'); $('result').querySelector('.actions').style.display = 'none'; return; }
+    if (cameras.length < 2) { showResult('warn', 'Máy chỉ có 1 camera'); return; }
     camIndex = (camIndex + 1) % cameras.length; LS.set('camIndex', camIndex);
     await stopCam(); await startCam();
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running) stopCam(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && running) stopCam();
+    if (!document.hidden && session) { render(); flush(); }
+  });
 
   // ---------- Nút ----------
-  $('saveAnyway').onclick = () => { if (pendingDup != null) { addCode(pendingDup, { force: true }); pendingDup = null; } };
+  $('saveAnyway').onclick = () => { if (pendingDup != null) { const r = pendingDup; pendingDup = null; addCode(r, { force: true }); } };
   $('skipDup').onclick = () => { pendingDup = null; $('result').className = 'result'; };
-  $('manualAdd').onclick = () => {
-    const v = $('manual').value.trim();
-    if (!v) return;
-    addCode(v); $('manual').value = '';
-  };
+  $('manualAdd').onclick = () => { const v = $('manual').value.trim(); if (v) { addCode(v); $('manual').value = ''; } };
   $('manual').addEventListener('keydown', e => { if (e.key === 'Enter') $('manualAdd').click(); });
   $('retry').onclick = () => flush();
 
   // ---------- Cài đặt ----------
-  const dlg = $('settings');
-  function openSettings() {
-    $('cfgName').value = cfg.name; $('cfgUrl').value = cfg.url; $('cfgKey').value = cfg.key;
-    $('cfgMode').value = cfg.mode; $('cfgNote').value = cfg.note; $('cfgSound').checked = cfg.sound;
-    $('testOut').textContent = '';
-    if (!dlg.open) dlg.showModal();
-  }
-  function readForm() {
-    return { name: $('cfgName').value.trim(), url: $('cfgUrl').value.trim(), key: $('cfgKey').value,
-      mode: $('cfgMode').value, note: $('cfgNote').value.trim(), sound: $('cfgSound').checked };
-  }
-  $('openSettings').onclick = openSettings;
+  $('openSettings').onclick = () => {
+    $('whoami').textContent = 'Đang đăng nhập: ' + session.name;
+    $('cfgMode').value = prefs.mode; $('cfgNote').value = prefs.note; $('cfgSound').checked = prefs.sound;
+    $('settings').showModal();
+  };
   $('settingsForm').addEventListener('submit', () => {
-    cfg = readForm(); LS.set('cfg', cfg); render(); flush();
+    prefs = { mode: $('cfgMode').value, note: $('cfgNote').value.trim(), sound: $('cfgSound').checked };
+    LS.set('prefs', prefs);
   });
-  $('testConn').onclick = async () => {
-    const f = readForm();
-    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(f.url)) { $('testOut').textContent = '❌ Đường dẫn phải bắt đầu bằng https://script.google.com/'; return; }
-    $('testOut').textContent = 'Đang kiểm tra…';
-    const old = cfg; cfg = f;
-    try {
-      const d = await post({ key: f.key, action: 'ping' });
-      $('testOut').textContent = `✅ Kết nối thành công tới “${d.sheet}” (${d.rows} đơn đã lưu).`;
-    } catch (e) {
-      $('testOut').textContent = '❌ ' + (e.message || e);
-    } finally { cfg = old; }
-  };
-  $('clearHistory').onclick = () => {
-    const pending = history.filter(h => h.status === 'pending').length;
-    if (!confirm(pending ? `Còn ${pending} đơn CHƯA gửi lên Sheet. Vẫn xoá?` : 'Xoá lịch sử trên máy này? (Dữ liệu trên Google Sheet không bị ảnh hưởng)')) return;
-    history = []; saveHistory(); render();
-  };
+  $('logoutBtn').onclick = logout;
 
   // ---------- Khởi động ----------
   window.addEventListener('online', () => { updateNet(); flush(); });
   window.addEventListener('offline', updateNet);
   setInterval(flush, 30000);
-  updateNet(); render();
-  if (!cfg.url || !cfg.key || !cfg.name) openSettings(); else flush();
-
+  updateNet();
+  if (session && serverUrl()) showApp(); else showLogin();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
